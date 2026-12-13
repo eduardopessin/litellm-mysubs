@@ -221,6 +221,25 @@ upstream. Delta counts are comparable (50 against 64), so this is latency to the
 not aggregation. That route is the only one of the three that goes through LiteLLM's
 `CustomStreamWrapper`. Not yet measured, so not yet claimed.
 
+### Images
+
+`/v1/images/generations` and `/v1/images/edits` are served from the ChatGPT subscription.
+It has no Images endpoint: the image is made by the hosted `image_generation` tool, so the
+model to name is a Codex **chat** model, which carries the tool call.
+
+```bash
+curl http://localhost:4000/v1/images/generations \
+  -H "Authorization: Bearer $LITELLM_KEY" -H "Content-Type: application/json" \
+  -d '{"model": "mysubs/codex/gpt-5.5", "prompt": "a red fox", "output_format": "png"}'
+```
+
+The answer is the Images API's: `data[0].b64_json`, with `output_format` saying what the
+bytes are. `size` is a hint: the backend picks the dimensions and may return others
+(measured: asked for `1536x1024`, it returned 1774x887). One request makes one image.
+`stream`, `response_format: "url"`, `n` above 1 and `mask` are refused with a 400, and so
+is a model of another subscription. The turn spends the subscription like any other and
+leaves one spend row, priced by the chat model's tokens.
+
 ## Known incompatibility: `store_model_in_db: true`
 
 **The applied models appear and then vanish from the Router within 30 seconds.** If that is
@@ -347,7 +366,7 @@ package does not pretend to have discovered any of it. **If you want the wire lo
 itself, go there — it is the source of truth, and when a provider changes, the fix appears
 there first.**
 
-Concretely, 30 of the 56 modules carry `# omp:` anchors and are ported — everything under
+Concretely, 32 of the 58 modules carry `# omp:` anchors and are ported — everything under
 `wire/` and `transport/`, the stream readers and error mapping (`turns.py`,
 `observability.py`, `routes.py`, `specs.py`), credential refresh (`credentials/oauth.py`,
 `refresher.py`, `store.py`, `file_store.py`) and the catalog's discovery and usage. That

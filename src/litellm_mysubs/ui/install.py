@@ -110,7 +110,7 @@ def _start_refresher_with(app: Any, service: MySubsService) -> None:
         `Router.__init__` — there is no class attribute to patch, and by the time this
         package loads the Router already exists. See `plugin.bind_responses_route`.
         """
-        from ..plugin import bind_messages_route, bind_responses_route
+        from ..plugin import bind_images_route, bind_messages_route, bind_responses_route
 
         router = service.router_source()
         # Reported, not suppressed. A bind that fails here costs the route its spend
@@ -120,6 +120,7 @@ def _start_refresher_with(app: Any, service: MySubsService) -> None:
         for name, bind in (
             ("aresponses", bind_responses_route),
             ("aanthropic_messages", bind_messages_route),
+            ("aimage_generation", bind_images_route),
         ):
             try:
                 bound = bind(router)

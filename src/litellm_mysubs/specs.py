@@ -46,6 +46,7 @@ class _State:
         "original_acompletion",
         "original_completion",
         "original_router_acompletion",
+        "rebound_images_routers",
         "rebound_messages_routers",
         "rebound_routers",
         "signatures",
@@ -65,6 +66,8 @@ class _State:
         #: Same, for the two Messages attributes; separate so unbinding one route never
         #: restores the other's.
         self.rebound_messages_routers: dict[int, tuple[Any, dict[str, Any]]] = {}
+        #: Same, for the two Images attributes.
+        self.rebound_images_routers: dict[int, tuple[Any, dict[str, Any]]] = {}
         self.store: CredentialStore | None = None
         self.transport: Transport | None = None
         self.signatures: OrderedDict[str, str] = OrderedDict()
