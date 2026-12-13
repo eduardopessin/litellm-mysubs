@@ -295,4 +295,5 @@ class TestBootFailuresAreReported:
         assert lines == [
             "mysubs: aresponses bound=True router=True",
             "mysubs: aanthropic_messages bound=True router=True",
+            "mysubs: aimage_generation bound=True router=True",
         ]

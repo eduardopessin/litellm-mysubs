@@ -55,6 +55,7 @@ if TYPE_CHECKING:
     # response models, and this module has to stay importable without the proxy extras.
     pass
 
+from .images import dispatch_images
 from .routes import (
     dispatch,
     dispatch_messages,
@@ -665,6 +666,83 @@ def unbind_messages_route() -> None:
     _state.rebound_messages_routers.clear()
 
 
+#: The Router's Images calls, and the request kind each one answers.
+_IMAGES_ATTRS: Final = (("aimage_generation", "generations"), ("aimage_edit", "edits"))
+
+
+def bind_images_route(router: Any) -> bool:
+    """Routes ``/v1/images/generations`` and ``/v1/images/edits`` through the plugin for
+    `router`. ``True`` if it bound.
+
+    Without it an Images request for a subscription model reaches LiteLLM's native image
+    client, which looks the name up as an image model and answers 400 — measured on the
+    live gateway, ``/v1/images/generations`` with ``mysubs/codex/*``. With it, the chat
+    model the client names carries the hosted ``image_generation`` tool (`images.py`).
+
+    Bound on the instance, as the other two routes are. On LiteLLM 1.101.0
+    `Router.aimage_edit` is built per instance by the same factory as `aresponses` and
+    `Router.aimage_generation` is a method of the class; current releases resolve both by
+    name. An attribute set on the instance takes precedence in every one of those shapes.
+
+    Only a deployment carrying our mark is served: the name heuristic is not consulted,
+    for the reason `bind_responses_route` gives, and an unmarked deployment — an
+    operator's own ``gpt-image-1`` included — goes to the original untouched.
+    """
+    if router is None:
+        return False
+    key = id(router)
+    if key in _state.rebound_images_routers:
+        return False
+    originals = {name: getattr(router, name, None) for name, _ in _IMAGES_ATTRS}
+    if all(value is None for value in originals.values()):
+        return False
+
+    def _wrap(original: Any, kind: Any) -> Any:
+        async def _wrapped(*args: Any, **kwargs: Any) -> Any:
+            # The Router takes the prompt positionally (and the model after it on
+            # 1.101.0); the proxy passes both by name. Either way the deployment is read
+            # off the model, so the positional form is normalized before anything else.
+            if kind == "generations":
+                for name, value in zip(("prompt", "model"), args, strict=False):
+                    kwargs.setdefault(name, value)
+                args = ()
+            model = str(kwargs.get("model") or "")
+            declared = provider_of_deployment(router, model)
+            if declared is None:
+                if is_operator_deployment(router, model):
+                    with _operators_call():
+                        return await original(*args, **kwargs)
+                return await original(*args, **kwargs)
+            wire = wire_model_of_deployment(router, model)
+            served = await dispatch_images(
+                kind, provider=declared, **{_WIRE_MODEL_KEY: wire}, **kwargs
+            )
+            if served is not None:
+                return served
+            return await original(*args, **kwargs)
+
+        return _wrapped
+
+    _state.rebound_images_routers[key] = (router, originals)
+    for name, kind in _IMAGES_ATTRS:
+        if originals[name] is not None:
+            setattr(router, name, _wrap(originals[name], kind))
+    return True
+
+
+def unbind_images_route() -> None:
+    """Restores every Images attribute this module replaced."""
+    for router, originals in _state.rebound_images_routers.values():
+        for name, original in originals.items():
+            if original is None:
+                continue
+            try:
+                setattr(router, name, original)
+            except Exception:  # teardown is best-effort; a dead router is fine
+                continue
+    _state.rebound_images_routers.clear()
+
+
 def install() -> None:
     """Applies the patch. Idempotent.
 
@@ -699,6 +777,7 @@ def uninstall() -> None:
         _state.original_router_acompletion = None
     unbind_responses_route()
     unbind_messages_route()
+    unbind_images_route()
     _state.original_acompletion = None
     _state.original_completion = None
 
@@ -706,13 +785,16 @@ def uninstall() -> None:
 __all__ = [
     "CODEX_URL",
     "StreamError",
+    "bind_images_route",
     "bind_messages_route",
     "bind_responses_route",
     "configure",
     "dispatch",
+    "dispatch_images",
     "dispatch_responses",
     "install",
     "is_gemini_model",
+    "unbind_images_route",
     "unbind_messages_route",
     "unbind_responses_route",
     "uninstall",

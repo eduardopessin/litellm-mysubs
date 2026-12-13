@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`/v1/images/generations` and `/v1/images/edits` are served from the ChatGPT
+  subscription.** The subscription has no Images endpoint; the image is made by the hosted
+  `image_generation` tool, called by the chat model the client names
+  (`model: "mysubs/codex/<chat model>"`). This is omp's hosted image path
+  (`images/openai-hosted.ts`) behind omp's Images encoding (`providers/images-server.ts`):
+  the tool is forced with `tool_choice`, input images of an edit travel as `input_image`
+  parts, and the `image_generation_call` result comes back as `data[0].b64_json`.
+  - Why: the plugin already passed the tool through to the backend, and the backend ran
+    it, but nothing delivered the result. Measured through the live gateway on 0.1.19:
+    `/v1/responses` with `tools: [{"type": "image_generation"}]` answered 200 with an
+    empty `output` after 13 s, output tokens counted; `/v1/images/generations` with a
+    `mysubs/codex/*` model answered 400 `Invalid model name`.
+  - The request goes out as a chat turn does: same token, session identity, headers,
+    transport and replay gate. The turn leaves one spend row under the wire identity,
+    priced by the carrier's tokens.
+  - `size`, `quality`, `background` and `output_format` reach the tool as the client set
+    them. With no `output_format` the tool is asked for `webp`, as omp asks; the response
+    states the format of the bytes it carries.
+  - Refused with 400, not answered with something else: `stream`, `response_format: "url"`,
+    `n` above 1, `mask`, an input image given as a web URL, and a model of another
+    subscription. A turn that ends without an image fails — 400 with the model's own words
+    when it answered in prose, 502 when it answered nothing — where omp answers 200 with an
+    empty `data` (docs/OMP.md).
+  - Validated on a live gateway on 2026-12-13 (LiteLLM 1.113.1, Python 3.13,
+    `gpt-6.1-sol` as the carrier), one request each: `output_format: "png"` answered 200
+    in 21 s with a 1254x1254 PNG; no format answered a 1536x1024 WebP in 19 s; an edit
+    with one 256x256 PNG answered in 18 s with the edit applied. Each left one spend row
+    (`aimage_generation`, `openai/gpt-6.1-sol`, about 2,400 input and 100 output tokens).
+  - `size` is a hint to the backend, not a contract: asked for `1536x1024`, it returned
+    1774x887, and with no size it chose 1536x1024 for one prompt and 1254x1254 for
+    another. The response's `size` is set only when the backend reports one the Images
+    API declares.
+  - `/v1/responses` and `/v1/chat/completions` are unchanged: a turn that calls the tool
+    there still returns no image.
+
 ## [0.1.19] - 2026-10-09
 
 omp 18.8.6. Of the 39 upstream declarations that changed since 18.4.4, 18 are ported and
