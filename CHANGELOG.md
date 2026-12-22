@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Codex client version `0.172.0`** (was `0.159.0`), the value pi-catalog 19.8.9 pins. The
+  backend gates the catalog on it: a `pro` account lists 8 models at `0.159.0`, and `0.172.0`
+  adds `gpt-6.2-sol`, `gpt-6.2-astra` and `gpt-6.3-astra`. The anchor on this constant checks
+  the name only, because the others stay on omp 18.8.6.
+
 ## [0.1.19] - 2026-10-09
 
 omp 18.8.6. Of the 39 upstream declarations that changed since 18.4.4, 18 are ported and
